@@ -95,6 +95,10 @@
   .b-CHECK_IN { background: var(--good-soft); color: var(--good); }
   .b-CHECK_OUT { background: var(--grey-soft); color: var(--muted); }
 
+  .presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 2px; }
+  .chip { background: var(--grey-soft); color: var(--muted); font-size: 12px; padding: 4px 10px; border-radius: 999px; }
+  .chip:hover { color: var(--accent); }
+  .chip.on { background: var(--accent-soft); color: var(--accent); }
   .audit-form { display: flex; gap: 8px; }
   .audit-form input { flex: 1; }
   .audit-form button { white-space: nowrap; }
@@ -155,6 +159,12 @@
       <section class="panel">
         <div class="panel-h"><h2>Request a visitor pass</h2><span class="ep">POST /visitors/passes</span></div>
         <form id="pass-form" autocomplete="off">
+          <div class="presets">
+            <span class="small">Quick fill:</span>
+            <button type="button" class="chip" data-preset="0">Vikram &rarr; Aarav</button>
+            <button type="button" class="chip" data-preset="1">Neha &rarr; Rohan</button>
+            <button type="button" class="chip" data-preset="2">Ananya &rarr; #99</button>
+          </div>
           <label for="f-name">Visitor name</label>
           <input id="f-name" required placeholder="e.g. Vikram Malhotra">
           <div class="row2">
@@ -215,7 +225,25 @@
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const state = { residents: [], passes: [], logs: [], alerts: [], tab: 'logs' };
+  const state = { residents: [], passes: [], logs: [], alerts: [], tab: 'logs', preset: 0, wantHost: '1' };
+
+  // Demo visitors (same as the Postman collection). Filled in automatically; every field stays editable.
+  const PRESETS = [
+    { name: 'Vikram Malhotra', phone: '9876543210', purpose: 'Group Project Discussion', host: '1' },
+    { name: 'Neha Sen',        phone: '9876543211', purpose: 'Deliver Books',            host: '3' },
+    { name: 'Ananya Roy',      phone: '9876543212', purpose: 'Campus Visit',             host: '99' }
+  ];
+  function fillPreset(i) {
+    const p = PRESETS[i];
+    state.preset = i;
+    $('f-name').value = p.name;
+    $('f-phone').value = p.phone;
+    $('f-purpose').value = p.purpose;
+    state.wantHost = p.host;
+    const sel = $('f-host');
+    if ([...sel.options].some(o => o.value === p.host)) sel.value = p.host;
+    document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', Number(c.dataset.preset) === i));
+  }
 
   // ---------- helpers ----------
   function el(tag, attrs = {}, ...kids) {
@@ -302,7 +330,7 @@
         el('td', {}, r.active ? badge('Active', 'active') : badge('Inactive', 'inactive'))));
     }
     // host dropdown
-    const sel = $('f-host'); const keep = sel.value; sel.replaceChildren();
+    const sel = $('f-host'); const keep = state.wantHost || sel.value; sel.replaceChildren();
     for (const r of state.residents) {
       sel.append(el('option', { value: r.id }, r.name + ' – ' + r.roomNumber + (r.active ? '' : ' (inactive)')));
     }
@@ -363,7 +391,7 @@
       const p = await api('POST', '/visitors/passes', req);
       if (p.status === 'APPROVED') toast('Pass #' + p.id + ' APPROVED', p.visitorName + ' may visit ' + residentName(p.hostId) + '. Logged as PASS_CREATED.', 'ok');
       else toast('Pass #' + p.id + ' REJECTED', 'Host is inactive or does not exist. Security raised an alert.', 'err');
-      $('pass-form').reset();
+      fillPreset((state.preset + 1) % PRESETS.length);   // ready for the next demo visitor
       if (p.status !== 'APPROVED') { state.tab = 'alerts'; syncTabs(); }
     } catch (err) {
       toast('Could not create pass', err.message, 'err');
@@ -416,6 +444,10 @@
   document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { state.tab = t.dataset.tab; syncTabs(); }));
   $('refresh-all').addEventListener('click', () => loadAll().then(() => toast('Refreshed', 'Loaded fresh data from all 3 services.')));
 
+  document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => fillPreset(Number(c.dataset.preset))));
+  $('f-host').addEventListener('change', e => { state.wantHost = e.target.value; });
+
+  fillPreset(0);
   loadAll();
 })();
 </script>
