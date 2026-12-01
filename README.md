@@ -112,6 +112,7 @@ If visitor-pass is down, the resident is still returned with an empty `activeVis
    5. `GatewayServiceApplication`
 3. Open <http://localhost:3000> — all 4 clients should show **UP**.
 4. Wait ~30 s after the gateway starts before calling `localhost:8080` (it returns `503` until it has fetched the registry).
+5. Open the **Hostel Gate Security Dashboard** at <http://localhost:8080/> — a one-page UI (served by the gateway from `gateway-service/src/main/resources/static/index.html`) to request passes, check visitors in/out, audit rooms and watch the security log, all through the same gateway routes.
 
 ### Option B — terminal
 ```bash
