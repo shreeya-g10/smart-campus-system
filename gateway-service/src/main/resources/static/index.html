@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hostel Gate Security</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --ink: #1d2430; --muted: #5d6675; --line: #e3e6eb;
+    --accent: #2f5bd3; --accent-soft: #e8eefc;
+    --good: #1f8a4c; --good-soft: #e3f4ea;
+    --bad: #c2362f; --bad-soft: #fbe7e6;
+    --warn: #a86a00; --warn-soft: #fdf1dc;
+    --info: #3b5b8f; --info-soft: #e6edf7;
+    --grey-soft: #eef0f3;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --panel: #1b2029; --ink: #e7eaf0; --muted: #9aa3b2; --line: #2c3340;
+      --accent: #7d9cf0; --accent-soft: #23304d;
+      --good: #5cc98b; --good-soft: #1c3527;
+      --bad: #f07a72; --bad-soft: #3d2221;
+      --warn: #e8b04a; --warn-soft: #3a2f1b;
+      --info: #8fb0e3; --info-soft: #223046;
+      --grey-soft: #262c37;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  header { background: var(--panel); border-bottom: 1px solid var(--line); }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 16px; padding-bottom: 16px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .health { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+          background: var(--grey-soft); font-size: 12px; font-weight: 600; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .pill.up { background: var(--good-soft); color: var(--good); } .pill.up .dot { background: var(--good); }
+  .pill.down { background: var(--bad-soft); color: var(--bad); } .pill.down .dot { background: var(--bad); }
+  a.link { color: var(--accent); font-size: 12px; font-weight: 600; text-decoration: none; }
+  a.link:hover { text-decoration: underline; }
+
+  main { padding: 20px 0 40px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+  .stat .n { font-size: 24px; font-weight: 700; }
+  .stat .l { color: var(--muted); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: 380px 1fr; gap: 16px; align-items: start; }
+  .col { display: grid; gap: 16px; min-width: 0; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+  .panel-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  h2 { font-size: 15px; margin: 0; }
+  .ep { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted);
+        background: var(--grey-soft); padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
+
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 10px 0 4px; }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+                  background: var(--bg); color: var(--ink); font: inherit; }
+  input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  button { font: inherit; font-weight: 600; border-radius: 8px; border: 1px solid transparent; cursor: pointer;
+           padding: 7px 12px; }
+  .btn-primary { background: var(--accent); color: #fff; width: 100%; margin-top: 14px; padding: 9px 12px; }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn { background: var(--panel); border-color: var(--line); color: var(--ink); font-size: 12px; padding: 5px 10px; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-go { background: var(--good-soft); color: var(--good); font-size: 12px; padding: 5px 10px; }
+  .btn-out { background: var(--info-soft); color: var(--info); font-size: 12px; padding: 5px 10px; }
+  .btn-try { background: transparent; border: 1px dashed var(--bad); color: var(--bad); font-size: 12px; padding: 4px 9px; }
+  button:disabled { opacity: .5; cursor: wait; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+       font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  .scroll { overflow-x: auto; }
+  .small { color: var(--muted); font-size: 12px; }
+  .empty { color: var(--muted); text-align: center; padding: 18px 8px; }
+
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+  .b-APPROVED { background: var(--accent-soft); color: var(--accent); }
+  .b-REJECTED { background: var(--bad-soft); color: var(--bad); }
+  .b-CHECKED_IN { background: var(--good-soft); color: var(--good); }
+  .b-CHECKED_OUT { background: var(--grey-soft); color: var(--muted); }
+  .b-active { background: var(--good-soft); color: var(--good); }
+  .b-inactive { background: var(--bad-soft); color: var(--bad); }
+  .b-HIGH { background: var(--bad-soft); color: var(--bad); }
+  .b-MEDIUM { background: var(--warn-soft); color: var(--warn); }
+  .b-LOW { background: var(--grey-soft); color: var(--muted); }
+  .b-PASS_CREATED { background: var(--accent-soft); color: var(--accent); }
+  .b-CHECK_IN { background: var(--good-soft); color: var(--good); }
+  .b-CHECK_OUT { background: var(--grey-soft); color: var(--muted); }
+
+  .audit-form { display: flex; gap: 8px; }
+  .audit-form input { flex: 1; }
+  .audit-form button { white-space: nowrap; }
+  .audit-out { margin-top: 12px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .card + .card { margin-top: 8px; }
+  .card .t { font-weight: 700; }
+  .flow { font-size: 11px; color: var(--muted); margin-top: 10px; }
+
+  .tabs { display: flex; gap: 4px; }
+  .tab { background: transparent; color: var(--muted); font-size: 12px; padding: 5px 10px; }
+  .tab.on { background: var(--accent-soft); color: var(--accent); }
+  .feed { max-height: 330px; overflow-y: auto; }
+  .item { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+  .item:last-child { border-bottom: none; }
+  .item .msg { font-size: 13px; }
+  .item .when { grid-column: 2; color: var(--muted); font-size: 11px; }
+
+  #toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 10; max-width: 380px; }
+  .toast { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent);
+           border-radius: 8px; padding: 10px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); font-size: 13px; }
+  .toast.ok { border-left-color: var(--good); } .toast.err { border-left-color: var(--bad); }
+  .toast .t { font-weight: 700; margin-bottom: 2px; }
+
+  @media (max-width: 980px) {
+    .grid { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div>
+      <h1>Hostel Gate Security Dashboard</h1>
+      <div class="sub">Smart Campus microservices &middot; every request goes through the API Gateway on port 8080</div>
+    </div>
+    <div class="health">
+      <span class="pill" id="h-res"><span class="dot"></span>Resident</span>
+      <span class="pill" id="h-vis"><span class="dot"></span>Visitor Pass</span>
+      <span class="pill" id="h-sec"><span class="dot"></span>Security Alert</span>
+      <button class="btn" id="refresh-all" title="Reload everything">Refresh</button>
+      <a class="link" href="http://localhost:3000" target="_blank" rel="noopener">Eureka dashboard &#8599;</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="stats">
+    <div class="stat"><div class="n" id="s-res">&ndash;</div><div class="l">Residents</div></div>
+    <div class="stat"><div class="n" id="s-in">&ndash;</div><div class="l">Visitors inside now</div></div>
+    <div class="stat"><div class="n" id="s-pass">&ndash;</div><div class="l">Passes issued</div></div>
+    <div class="stat"><div class="n" id="s-alert">&ndash;</div><div class="l">Security alerts</div></div>
+  </section>
+
+  <div class="grid">
+    <div class="col">
+      <section class="panel">
+        <div class="panel-h"><h2>Request a visitor pass</h2><span class="ep">POST /visitors/passes</span></div>
+        <form id="pass-form" autocomplete="off">
+          <label for="f-name">Visitor name</label>
+          <input id="f-name" required placeholder="e.g. Vikram Malhotra">
+          <div class="row2">
+            <div><label for="f-phone">Phone</label><input id="f-phone" placeholder="98765 43210"></div>
+            <div><label for="f-purpose">Purpose</label><input id="f-purpose" placeholder="Group project"></div>
+          </div>
+          <label for="f-host">Visiting (host resident)</label>
+          <select id="f-host" required></select>
+          <button type="submit" class="btn-primary" id="f-submit">Request pass</button>
+          <div class="flow">Visitor Pass checks the host with Resident Service, then notifies Security Alert Service.</div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="panel-h"><h2>Residents</h2><span class="ep">GET /residents</span></div>
+        <div class="scroll"><table>
+          <thead><tr><th>ID</th><th>Name</th><th>Room</th><th>Status</th></tr></thead>
+          <tbody id="res-body"><tr><td colspan="4" class="empty">Loading&hellip;</td></tr></tbody>
+        </table></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-h"><h2>Room audit</h2><span class="ep">GET /security/audit/room/{room}</span></div>
+        <form class="audit-form" id="audit-form" autocomplete="off">
+          <input id="a-room" placeholder="Room number, e.g. A-101" required>
+          <button class="btn" type="submit">Audit room</button>
+        </form>
+        <div class="audit-out" id="audit-out"><div class="small">Security asks Resident Service who lives in the room, then asks Visitor Pass Service for their active visitors.</div></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel">
+        <div class="panel-h"><h2>Visitor passes</h2><span class="ep">GET /visitors/passes &middot; PUT &hellip;/checkin &middot; PUT &hellip;/checkout</span></div>
+        <div class="scroll"><table>
+          <thead><tr><th>#</th><th>Visitor</th><th>Host</th><th>Status</th><th>In</th><th>Out</th><th></th></tr></thead>
+          <tbody id="pass-body"><tr><td colspan="7" class="empty">Loading&hellip;</td></tr></tbody>
+        </table></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-h">
+          <h2>Security</h2>
+          <div class="tabs">
+            <button class="tab on" data-tab="logs">Gate log <span id="c-logs"></span></button>
+            <button class="tab" data-tab="alerts">Alerts <span id="c-alerts"></span></button>
+          </div>
+        </div>
+        <div class="small" style="margin:-4px 0 8px"><span class="ep" id="sec-ep">GET /security/logs</span></div>
+        <div class="feed" id="feed"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<div id="toasts"></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const state = { residents: [], passes: [], logs: [], alerts: [], tab: 'logs' };
+
+  // ---------- helpers ----------
+  function el(tag, attrs = {}, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') n.className = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v);
+    }
+    for (const k of kids.flat()) if (k != null) n.append(k instanceof Node ? k : String(k));
+    return n;
+  }
+  const badge = (v, cls) => el('span', { class: 'badge b-' + (cls || v) }, String(v).replace('_', ' '));
+  const time = ts => ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '–';
+  const dash = '–';
+
+  function toast(title, body, kind) {
+    const t = el('div', { class: 'toast ' + (kind || '') }, el('div', { class: 't' }, title), body ? el('div', {}, body) : null);
+    $('toasts').append(t);
+    setTimeout(() => t.remove(), 5000);
+  }
+
+  async function api(method, path, body) {
+    const res = await fetch(path, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined
+    });
+    let data = null;
+    const text = await res.text();
+    try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+    if (!res.ok) { const e = new Error(res.status + ' ' + (res.statusText || 'Error')); e.status = res.status; e.data = data; throw e; }
+    return data;
+  }
+
+  function setHealth(id, ok) {
+    const p = $(id);
+    p.classList.toggle('up', ok);
+    p.classList.toggle('down', !ok);
+  }
+
+  // ---------- loaders ----------
+  async function loadResidents() {
+    try { state.residents = await api('GET', '/residents'); setHealth('h-res', true); }
+    catch { state.residents = []; setHealth('h-res', false); }
+    renderResidents();
+  }
+  async function loadPasses() {
+    try { state.passes = await api('GET', '/visitors/passes'); setHealth('h-vis', true); }
+    catch { state.passes = []; setHealth('h-vis', false); }
+    renderPasses();
+  }
+  async function loadSecurity() {
+    try {
+      const [logs, alerts] = await Promise.all([api('GET', '/security/logs'), api('GET', '/security/alerts')]);
+      state.logs = logs; state.alerts = alerts; setHealth('h-sec', true);
+    } catch { state.logs = []; state.alerts = []; setHealth('h-sec', false); }
+    renderFeed();
+  }
+  async function loadAll() {
+    await Promise.all([loadResidents(), loadPasses(), loadSecurity()]);
+    renderStats();
+  }
+
+  // ---------- renderers ----------
+  function residentName(id) {
+    const r = state.residents.find(x => x.id === id);
+    return r ? r.name + ' (' + r.roomNumber + ')' : 'Unknown host #' + id;
+  }
+
+  function renderStats() {
+    $('s-res').textContent = state.residents.length;
+    $('s-in').textContent = state.passes.filter(p => p.status === 'CHECKED_IN').length;
+    $('s-pass').textContent = state.passes.length;
+    $('s-alert').textContent = state.alerts.length;
+  }
+
+  function renderResidents() {
+    const body = $('res-body'); body.replaceChildren();
+    if (!state.residents.length) body.append(el('tr', {}, el('td', { colspan: 4, class: 'empty' }, 'Resident Service not reachable')));
+    for (const r of state.residents) {
+      body.append(el('tr', {},
+        el('td', {}, r.id), el('td', {}, r.name), el('td', {}, r.roomNumber),
+        el('td', {}, r.active ? badge('Active', 'active') : badge('Inactive', 'inactive'))));
+    }
+    // host dropdown
+    const sel = $('f-host'); const keep = sel.value; sel.replaceChildren();
+    for (const r of state.residents) {
+      sel.append(el('option', { value: r.id }, r.name + ' – ' + r.roomNumber + (r.active ? '' : ' (inactive)')));
+    }
+    sel.append(el('option', { value: 99 }, 'Unknown host (id 99)'));
+    if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
+  }
+
+  function renderPasses() {
+    const body = $('pass-body'); body.replaceChildren();
+    if (!state.passes.length) {
+      body.append(el('tr', {}, el('td', { colspan: 7, class: 'empty' }, 'No passes yet. Request one on the left.')));
+      return;
+    }
+    for (const p of [...state.passes].sort((a, b) => b.id - a.id)) {
+      let action = null;
+      if (p.status === 'APPROVED') action = el('button', { class: 'btn-go', onclick: e => gate(e, p, 'checkin') }, 'Check in');
+      else if (p.status === 'CHECKED_IN') action = el('button', { class: 'btn-out', onclick: e => gate(e, p, 'checkout') }, 'Check out');
+      else if (p.status === 'REJECTED') action = el('button', { class: 'btn-try', title: 'Try to let a rejected visitor in', onclick: e => gate(e, p, 'checkin') }, 'Try check-in');
+      body.append(el('tr', {},
+        el('td', {}, p.id),
+        el('td', {}, el('div', {}, p.visitorName), el('div', { class: 'small' }, p.purpose || '')),
+        el('td', {}, residentName(p.hostId)),
+        el('td', {}, badge(p.status)),
+        el('td', { class: 'small' }, time(p.checkInTime)),
+        el('td', { class: 'small' }, time(p.checkOutTime)),
+        el('td', {}, action)));
+    }
+  }
+
+  function renderFeed() {
+    $('c-logs').textContent = '(' + state.logs.length + ')';
+    $('c-alerts').textContent = '(' + state.alerts.length + ')';
+    $('sec-ep').textContent = state.tab === 'logs' ? 'GET /security/logs' : 'GET /security/alerts';
+    const feed = $('feed'); feed.replaceChildren();
+    const list = state.tab === 'logs' ? state.logs : state.alerts;
+    if (!list.length) {
+      feed.append(el('div', { class: 'empty' }, state.tab === 'logs' ? 'No gate events yet.' : 'No alerts. All clear.'));
+      return;
+    }
+    for (const x of list) {
+      const tag = state.tab === 'logs' ? badge(x.eventType) : badge(x.severity || 'MEDIUM');
+      const label = state.tab === 'logs' ? x.message : (x.alertType + ': ' + x.message);
+      feed.append(el('div', { class: 'item' }, tag, el('div', { class: 'msg' }, label), el('div', { class: 'when' }, time(x.timestamp))));
+    }
+  }
+
+  // ---------- actions ----------
+  $('pass-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = $('f-submit'); btn.disabled = true;
+    const req = {
+      visitorName: $('f-name').value.trim(),
+      visitorPhone: $('f-phone').value.trim(),
+      purpose: $('f-purpose').value.trim(),
+      hostId: Number($('f-host').value)
+    };
+    try {
+      const p = await api('POST', '/visitors/passes', req);
+      if (p.status === 'APPROVED') toast('Pass #' + p.id + ' APPROVED', p.visitorName + ' may visit ' + residentName(p.hostId) + '. Logged as PASS_CREATED.', 'ok');
+      else toast('Pass #' + p.id + ' REJECTED', 'Host is inactive or does not exist. Security raised an alert.', 'err');
+      $('pass-form').reset();
+      if (p.status !== 'APPROVED') { state.tab = 'alerts'; syncTabs(); }
+    } catch (err) {
+      toast('Could not create pass', err.message, 'err');
+    } finally { btn.disabled = false; await loadAll(); }
+  });
+
+  async function gate(e, p, kind) {
+    e.target.disabled = true;
+    try {
+      const u = await api('PUT', '/visitors/passes/' + p.id + '/' + kind);
+      toast(u.visitorName + (kind === 'checkin' ? ' checked in' : ' checked out'),
+            'Pass #' + u.id + ' is now ' + u.status.replace('_', ' ') + '. Security logged ' + (kind === 'checkin' ? 'CHECK_IN' : 'CHECK_OUT') + '.', 'ok');
+      state.tab = 'logs'; syncTabs();
+    } catch (err) {
+      toast('Blocked at the gate (' + err.status + ')',
+            'Pass #' + p.id + ' is ' + p.status.replace('_', ' ') + ', so ' + (kind === 'checkin' ? 'check-in' : 'check-out') + ' is not allowed.', 'err');
+    } finally { await loadAll(); }
+  }
+
+  $('audit-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const room = $('a-room').value.trim();
+    const out = $('audit-out'); out.replaceChildren(el('div', { class: 'small' }, 'Auditing ' + room + '…'));
+    try {
+      const a = await api('GET', '/security/audit/room/' + encodeURIComponent(room));
+      const r = a.resident;
+      const visitors = a.activeVisitors.length
+        ? a.activeVisitors.map(v => el('div', { class: 'card' },
+            el('div', { class: 't' }, v.visitorName + ' ', badge(v.status)),
+            el('div', { class: 'small' }, (v.purpose || '') + (v.checkInTime ? ' · in at ' + time(v.checkInTime) : ''))))
+        : [el('div', { class: 'small' }, 'No visitors in this room right now.')];
+      out.replaceChildren(
+        el('div', { class: 'card' },
+          el('div', { class: 't' }, r.name + ' · Room ' + r.roomNumber + ' ', r.active ? badge('Active', 'active') : badge('Inactive', 'inactive')),
+          el('div', { class: 'small' }, (r.phone || '') + (r.email ? ' · ' + r.email : ''))),
+        el('div', { class: 'small', style: 'margin:10px 0 6px;font-weight:600' }, 'Active visitors: ' + a.activeVisitors.length),
+        ...visitors);
+    } catch (err) {
+      const msg = err.status === 404 ? 'No resident lives in room ' + room + '.'
+                : err.status === 503 ? 'Resident Service is down. The audit failed safely (503) instead of crashing.'
+                : err.message;
+      out.replaceChildren(el('div', { class: 'card' }, el('div', { class: 't' }, 'Audit result: ' + (err.status || 'error')), el('div', { class: 'small' }, msg)));
+    }
+  });
+
+  function syncTabs() {
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === state.tab));
+    renderFeed();
+  }
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { state.tab = t.dataset.tab; syncTabs(); }));
+  $('refresh-all').addEventListener('click', () => loadAll().then(() => toast('Refreshed', 'Loaded fresh data from all 3 services.')));
+
+  loadAll();
+})();
+</script>
+</body>
+</html>
