@@ -373,9 +373,11 @@
       <div class="panel-h"><h2>1 &middot; Request a pass</h2></div>
       <ol>
         <li>Gateway sends <span class="ep">POST /visitors/passes</span> to Visitor Pass.</li>
+        <li>Visitor already has an active pass &rarr; <b>409</b>, Security raises a <b>MEDIUM</b> alert.</li>
         <li>Visitor Pass asks Resident Service: does host exist and is the host active?</li>
         <li>Yes &rarr; pass <b>APPROVED</b>, Security logs <b>PASS_CREATED</b>.</li>
         <li>No &rarr; pass <b>REJECTED</b>, Security raises a <b>HIGH</b> alert.</li>
+        <li>Resident Service down &rarr; <b>503</b>, nothing saved, no false alert.</li>
       </ol>
     </section>
     <section class="panel">
@@ -402,7 +404,7 @@
     <section class="panel rule"><div class="t">One entry point</div><div class="small">Clients only know port 8080. The gateway forwards each path to the right service.</div></section>
     <section class="panel rule"><div class="t">Discovery, not URLs</div><div class="small">Services find each other by name through Eureka (<span class="ep">lb://</span>, <span class="ep">@FeignClient</span>), never by hard-coded host:port.</div></section>
     <section class="panel rule"><div class="t">Database per service</div><div class="small">Each service owns its own H2 database. No service reads another service&rsquo;s tables.</div></section>
-    <section class="panel rule"><div class="t">Failure isolation</div><div class="small">If Security is down a pass is still saved; if Visitor Pass is down the audit still answers.</div></section>
+    <section class="panel rule"><div class="t">Failure isolation</div><div class="small">If Security is down a pass is still saved; if Visitor Pass is down the audit still answers; if Resident is down passes fail safely with 503.</div></section>
   </div>
  </div>
 </main>
@@ -462,7 +464,12 @@
     let data = null;
     const text = await res.text();
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-    if (!res.ok) { const e = new Error(res.status + ' ' + (res.statusText || 'Error')); e.status = res.status; e.data = data; throw e; }
+    if (!res.ok) {
+      const e = new Error(res.status + ' ' + (res.statusText || 'Error'));
+      e.status = res.status; e.data = data;
+      e.reason = data && typeof data === 'object' && data.message ? data.message : null;   // server's explanation
+      throw e;
+    }
     return data;
   }
 
@@ -593,7 +600,14 @@
       fillPreset((state.preset + 1) % PRESETS.length);   // ready for the next demo visitor
       if (p.status !== 'APPROVED') { state.tab = 'alerts'; syncTabs(); }
     } catch (err) {
-      toast('Could not create pass', err.message, 'err');
+      if (err.status === 409) {
+        toast('Duplicate pass blocked (409)', err.reason || 'This visitor already has an active pass.', 'err');
+        state.tab = 'alerts'; syncTabs();
+      } else if (err.status === 503) {
+        toast('Cannot verify host (503)', err.reason || 'Resident Service is down. No pass was created.', 'err');
+      } else {
+        toast('Could not create pass (' + (err.status || 'error') + ')', err.reason || err.message, 'err');
+      }
     } finally { btn.disabled = false; await loadAll(); }
   });
 
@@ -606,7 +620,7 @@
       state.tab = 'logs'; syncTabs();
     } catch (err) {
       toast('Blocked at the gate (' + err.status + ')',
-            'Pass #' + p.id + ' is ' + p.status.replace('_', ' ') + ', so ' + (kind === 'checkin' ? 'check-in' : 'check-out') + ' is not allowed.', 'err');
+            err.reason || ('Pass #' + p.id + ' is ' + p.status.replace('_', ' ') + ', so ' + (kind === 'checkin' ? 'check-in' : 'check-out') + ' is not allowed.'), 'err');
     } finally { await loadAll(); }
   }
 

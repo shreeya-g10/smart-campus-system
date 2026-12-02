@@ -2,6 +2,9 @@ server:
   port: 8083
 
 spring:
+  web:
+    error:
+      include-message: always   # show the reason (e.g. "already has an active pass") in error responses
   application:
     name: SECURITY-ALERT-SERVICE
   datasource:

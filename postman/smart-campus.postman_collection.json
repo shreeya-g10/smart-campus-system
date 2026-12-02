@@ -2,7 +2,7 @@
 	"info": {
 		"_postman_id": "a9d7b420-53bc-42b7-a36c-9c98be8e1234",
 		"name": "Smart Campus System",
-		"description": "Comprehensive integration test suite for Smart Campus Microservices via API Gateway (port 8080).\nCovers all 9 integration scenarios defined in WORK_PLAN.md.",
+		"description": "Comprehensive integration test suite for Smart Campus Microservices via API Gateway (port 8080).\nCovers all integration scenarios (9 + duplicate-pass check) defined in WORK_PLAN.md.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"variable": [
@@ -215,6 +215,34 @@
 			"response": []
 		},
 		{
+			"name": "09b - Duplicate Pass for Vikram While Inside (Expect 409 Conflict)",
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"visitorName\": \"Vikram Malhotra\",\n  \"visitorPhone\": \"9876543210\",\n  \"purpose\": \"Group Project Discussion\",\n  \"hostId\": 1\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/visitors/passes",
+					"host": [
+						"{{baseUrl}}"
+					],
+					"path": [
+						"visitors",
+						"passes"
+					]
+				},
+				"description": "Vikram already holds active pass 1 (CHECKED_IN), so a second pass is refused with 409 and Security raises a MEDIUM DUPLICATE_PASS_ATTEMPT alert. No new pass is saved, so later pass ids are unchanged."
+			},
+			"response": []
+		},
+		{
 			"name": "10 - Scenario 7: Gate Check-out on Pass 1 (CHECKED_OUT)",
 			"request": {
 				"method": "PUT",
@@ -292,7 +320,7 @@
 						"checkin"
 					]
 				},
-				"description": "Pass 2 is REJECTED. Check-in must be blocked and return HTTP 400 Bad Request."
+				"description": "Pass 2 is REJECTED, so check-in returns 400 Bad Request. The response message explains why. This is the expected business rule, not a bug."
 			},
 			"response": []
 		},

@@ -30,12 +30,13 @@ public class Resident {
     public Resident() {
     }
 
-    public Resident(String name, String roomNumber, String phone, String email, boolean active) {
+    // Boolean (not boolean) so a JSON body without "active" still works; missing means active.
+    public Resident(String name, String roomNumber, String phone, String email, Boolean active) {
         this.name = name;
         this.roomNumber = roomNumber;
         this.phone = phone;
         this.email = email;
-        this.active = active;
+        this.active = active == null || active;
     }
 
     public Long getId() {

@@ -41,23 +41,36 @@ public class VisitorPassService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "visitorName and hostId are required");
         }
 
-        ResidentDto resident = null;
+        // A visitor may hold only one active pass (APPROVED or CHECKED_IN) at a time.
+        VisitorPass active = findActivePassOf(request);
+        if (active != null) {
+            String msg = "Visitor " + active.getVisitorName() + " already has an active pass #" + active.getId()
+                    + " (" + active.getStatus() + "). Check out or finish that visit first.";
+            log.warn("Duplicate pass attempt: {}", msg);
+            sendAlertQuietly(new SecurityAlertRequest("DUPLICATE_PASS_ATTEMPT", msg, "MEDIUM"));
+            throw new ResponseStatusException(HttpStatus.CONFLICT, msg);
+        }
+
+        ResidentDto resident;
         try {
             resident = residentClient.getById(request.hostId());
         } catch (FeignException.NotFound e) {
             log.warn("Host resident with id {} not found", request.hostId());
             resident = null;
         } catch (Exception e) {
-            log.warn("Failed to fetch resident with id {}: {}", request.hostId(), e.getMessage());
-            resident = null;
+            // Resident Service is down or unreachable: we cannot verify the host, so we must not
+            // reject the visitor or raise a false security alert. Save nothing and report 503.
+            log.error("Resident Service unavailable while verifying host {}: {}", request.hostId(), e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Resident Service is unavailable, so the host cannot be verified. Please try again.");
         }
 
         boolean isHostAuthorized = (resident != null && resident.active());
         String status = isHostAuthorized ? "APPROVED" : "REJECTED";
 
         VisitorPass pass = new VisitorPass(
-                request.visitorName(),
-                request.visitorPhone(),
+                request.visitorName().trim(),
+                request.visitorPhone() == null ? null : request.visitorPhone().trim(),
                 request.purpose(),
                 request.hostId(),
                 status
@@ -150,6 +163,14 @@ public class VisitorPassService {
 
     public List<VisitorPass> getActivePassesByHost(Long hostId) {
         return repository.findByHostIdAndStatusIn(hostId, List.of("APPROVED", "CHECKED_IN"));
+    }
+
+    private VisitorPass findActivePassOf(CreatePassRequest request) {
+        List<String> activeStatuses = List.of("APPROVED", "CHECKED_IN");
+        List<VisitorPass> found = (request.visitorPhone() != null && !request.visitorPhone().isBlank())
+                ? repository.findByVisitorPhoneAndStatusIn(request.visitorPhone().trim(), activeStatuses)
+                : repository.findByVisitorNameIgnoreCaseAndStatusIn(request.visitorName().trim(), activeStatuses);
+        return found.isEmpty() ? null : found.get(0);
     }
 
     private void sendLogQuietly(SecurityLogRequest logRequest) {

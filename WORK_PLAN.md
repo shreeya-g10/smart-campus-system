@@ -134,7 +134,9 @@ Routes are already configured.
 | 6 | `GET /security/audit/room/A-101` | resident 1 + the active visitor |
 | 7 | `PUT /visitors/passes/{id}/checkout` | `CHECKED_OUT` + `CHECK_OUT` log |
 | 8 | `GET /security/audit/room/A-101` again | empty `activeVisitors` |
-| 9 | Check-in on a `REJECTED` pass | 400 |
+| 9 | Check-in on a `REJECTED` pass | 400 (message explains why) |
+| 10 | `POST /visitors/passes` again for a visitor whose pass is still `APPROVED` / `CHECKED_IN` | 409; `MEDIUM` `DUPLICATE_PASS_ATTEMPT` alert; no new pass |
+| 11 | Stop resident-service, then `POST /visitors/passes` | 503; no pass saved, no alert |
 
 4. A failing scenario is fixed by **the owner of that folder**, who pushes; the other person pulls.
 

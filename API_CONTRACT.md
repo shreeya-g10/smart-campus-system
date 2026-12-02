@@ -23,7 +23,9 @@ Rule: only edit folders you own. Pull before you start, push when a piece works.
 - Base package: `com.smartcampus.<service>` (`resident`, `visitor`, `security`, `gateway`, `eureka`)
 - Timestamps are `LocalDateTime`, **set server-side** (clients send `null` / omit them).
 - Enum-like fields are plain `String`s with the exact values listed below.
-- Not found → HTTP `404`. Validation failure → HTTP `400`.
+- Not found → HTTP `404`. Validation failure → HTTP `400`. Conflict (duplicate / already taken) → HTTP `409`.
+- A required downstream service is down → HTTP `503`.
+- Error responses include a `message` with the reason (`spring.web.error.include-message: always`).
 - DTOs used by Feign clients are **copied** into the calling project (no shared module).
 
 ---
@@ -76,7 +78,7 @@ VisitorPass {
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| POST | `/visitors/passes` | `{visitorName, visitorPhone, purpose, hostId}` | `VisitorPass` (APPROVED or REJECTED) |
+| POST | `/visitors/passes` | `{visitorName, visitorPhone, purpose, hostId}` | `VisitorPass` (APPROVED or REJECTED); 409 if the visitor already has an active pass; 503 if RESIDENT-SERVICE is down |
 | GET | `/visitors/passes` | – | `List<VisitorPass>` |
 | GET | `/visitors/passes/{id}` | – | `VisitorPass` or 404 |
 | PUT | `/visitors/passes/{id}/checkin` | – | `VisitorPass` (CHECKED_IN) |
@@ -84,9 +86,11 @@ VisitorPass {
 | GET | `/visitors/passes/active/host/{hostId}` | – | `List<VisitorPass>` with status APPROVED or CHECKED_IN |
 
 **Rules**
-- Create: call `GET /residents/{hostId}`.
+- Create: first, if the visitor (matched by `visitorPhone`, or by name when no phone) already has an `APPROVED` or `CHECKED_IN` pass → **409**, nothing saved, `POST /security/alerts` with `alertType = DUPLICATE_PASS_ATTEMPT`, severity `MEDIUM`.
+- Then call `GET /residents/{hostId}`.
   - Host exists **and** `active == true` → save `APPROVED`, then `POST /security/logs` with `eventType = PASS_CREATED`.
   - 404 or inactive → save `REJECTED`, then `POST /security/alerts` with `alertType = UNAUTHORIZED_HOST_ATTEMPT`.
+  - RESIDENT-SERVICE unreachable → **503**, nothing saved, no alert (an outage is not an unauthorized visitor).
 - Check-in: only allowed from `APPROVED` (else 400). Sets `checkInTime`, logs `CHECK_IN`.
 - Check-out: only allowed from `CHECKED_IN` (else 400). Sets `checkOutTime`, logs `CHECK_OUT`.
 
@@ -107,7 +111,7 @@ SecurityLog {
 
 SecurityAlert {
   Long          id;
-  String        alertType;   // UNAUTHORIZED_HOST_ATTEMPT
+  String        alertType;   // UNAUTHORIZED_HOST_ATTEMPT | DUPLICATE_PASS_ATTEMPT
   String        message;
   String        severity;    // LOW | MEDIUM | HIGH
   LocalDateTime timestamp;

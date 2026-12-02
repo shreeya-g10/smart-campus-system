@@ -51,7 +51,7 @@ public class ResidentController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "name and roomNumber are required");
         }
         if (repository.existsByRoomNumber(resident.getRoomNumber())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Room " + resident.getRoomNumber() + " is already occupied");
         }
         resident.setId(null);

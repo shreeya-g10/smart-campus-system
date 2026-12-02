@@ -66,6 +66,9 @@ sequenceDiagram
     participant S as SECURITY-ALERT
     C->>V: POST /visitors/passes {visitorName, hostId, ...}
     V->>R: GET /residents/{hostId}
+    opt visitor already has an active pass
+        V-->>C: 409 Conflict (+ DUPLICATE_PASS_ATTEMPT alert)
+    end
     alt host exists and active
         V->>V: save pass APPROVED
         V->>S: POST /security/logs (PASS_CREATED)
@@ -75,6 +78,7 @@ sequenceDiagram
     end
     V-->>C: VisitorPass
 ```
+If resident-service is down the request fails with `503` and nothing is saved, so an outage never creates a false security alert.
 
 ### 2. Gate check-in / check-out — `PUT /visitors/passes/{id}/checkin` · `/checkout`
 Visitor-pass records the timestamp in its own DB and calls `POST /security/logs` with `CHECK_IN` / `CHECK_OUT`.
@@ -154,8 +158,8 @@ User `sa`, empty password.
 | GET | `/residents` | All residents |
 | GET | `/residents/{id}` | One resident (404 if missing) |
 | GET | `/residents/room/{roomNumber}` | Resident in a room (404 if empty) |
-| POST | `/residents` | Add a resident |
-| POST | `/visitors/passes` | Request a pass `{visitorName, visitorPhone, purpose, hostId}` |
+| POST | `/residents` | Add a resident (`active` defaults to `true`; 409 if the room is taken) |
+| POST | `/visitors/passes` | Request a pass `{visitorName, visitorPhone, purpose, hostId}` (409 if the visitor already has an active pass) |
 | GET | `/visitors/passes` | All passes |
 | GET | `/visitors/passes/{id}` | One pass |
 | PUT | `/visitors/passes/{id}/checkin` | Gate check-in (only from `APPROVED`) |
@@ -173,9 +177,9 @@ Full field definitions: [API_CONTRACT.md](API_CONTRACT.md).
 ```bash
 curl localhost:8080/residents
 curl -X POST localhost:8080/visitors/passes -H 'Content-Type: application/json' \
-     -d '{"visitorName":"Kiran","visitorPhone":"9000000001","purpose":"Project work","hostId":1}'
+     -d '{"visitorName":"Vikram Malhotra","visitorPhone":"9876543210","purpose":"Group Project Discussion","hostId":1}'
 curl -X POST localhost:8080/visitors/passes -H 'Content-Type: application/json' \
-     -d '{"visitorName":"Unknown","visitorPhone":"9000000002","purpose":"Visit","hostId":3}'
+     -d '{"visitorName":"Neha Sen","visitorPhone":"9876543211","purpose":"Deliver Books","hostId":3}'
 curl -X PUT localhost:8080/visitors/passes/1/checkin
 curl localhost:8080/security/audit/room/A-101
 curl -X PUT localhost:8080/visitors/passes/1/checkout
