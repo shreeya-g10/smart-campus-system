@@ -65,10 +65,10 @@ sequenceDiagram
     participant R as RESIDENT
     participant S as SECURITY-ALERT
     C->>V: POST /visitors/passes {visitorName, hostId, ...}
-    V->>R: GET /residents/{hostId}
     opt visitor already has an active pass
         V-->>C: 409 Conflict (+ DUPLICATE_PASS_ATTEMPT alert)
     end
+    V->>R: GET /residents/{hostId}
     alt host exists and active
         V->>V: save pass APPROVED
         V->>S: POST /security/logs (PASS_CREATED)
