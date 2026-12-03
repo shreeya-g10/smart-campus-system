@@ -142,7 +142,127 @@ Routes are already configured.
 
 ---
 
-## Phase 2: OpenShift
+## Phase 3: Evaluation rubric (20 marks)
+
+### Where we stand
+
+| Criterion | Marks | Needed | Status now |
+|---|---|---|---|
+| Deployment | 5 | Services running on **Minikube** | ❌ Not done (no Dockerfiles, no Kubernetes files) |
+| Database | 4 | Each service has its own database | ✅ Done (`residentdb`, `visitordb`, `securitydb`) |
+| Cross-service communication | 4 | One **synchronous** call + one **asynchronous** event | ⚠️ Half: Feign calls are synchronous; no async event yet |
+| Resilience | 4 | One service down while others still answer | ⚠️ Mostly: Resident-down → 503 works; needs a clear demo on Minikube |
+| Security | 3 | **Authentication checked at the gateway** | ❌ Not done (anyone can call the APIs) |
+
+Plan: add **RabbitMQ** for the async event, **HTTP Basic login** at the gateway, then package everything for **Minikube**.
+The OpenShift steps (Phase 2) are no longer needed; Minikube replaces them.
+
+### New handoff points
+
+| # | Pushed by | What | Unblocks |
+|---|---|---|---|
+| H4 | Shreeya | RabbitMQ running + security-alert listens on queue `pass.events` | Vaidehi's event publishing |
+| H5 | Vaidehi | Gateway login (HTTP Basic) | Shreeya's dashboard login + Postman auth |
+| H6 | Both | Dockerfile for each of your services | Minikube deployment |
+
+**Event contract (agree on this first, copy it into your own DTO):** queue `pass.events`, JSON body
+`{ "passId": 1, "visitorName": "Vikram Malhotra", "hostId": 1, "eventType": "CHECK_IN", "message": "Visitor Vikram Malhotra checked in" }`.
+`eventType` is `PASS_CREATED`, `CHECK_IN` or `CHECK_OUT`. Security alerts stay as synchronous Feign calls.
+
+### Shreeya
+
+#### S5. RabbitMQ + async consumer (security-alert-service) — **do first**
+1. Run RabbitMQ locally: `docker run -d --name rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:3-management` (UI at <http://localhost:15672>, `guest`/`guest`).
+2. Add `spring-boot-starter-amqp` to `security-alert-service/pom.xml`.
+3. `application.yml`: `spring.rabbitmq.host: ${RABBITMQ_HOST:localhost}`, port `5672`.
+4. `config/RabbitConfig.java` — declare `Queue("pass.events", true)` and a JSON message converter bean.
+5. `dto/PassEvent.java` (record with the 5 fields above).
+6. `messaging/PassEventListener.java` — `@RabbitListener(queues = "pass.events")` → save a `SecurityLog` from the event.
+7. Test: publish a message by hand in the RabbitMQ UI (Queues → `pass.events` → Publish message) → `GET /security/logs` shows it.
+8. Commit + push → tell Vaidehi **H4 done**.
+
+#### S6. Resilience demo (security-alert-service + docs)
+1. Make the audit's Feign call to visitor-pass return the resident with an empty `activeVisitors` list when visitor-pass is down (already a try/catch; check it and log a warning).
+2. Write the demo script in `README.md` → "Resilience demo" (three cases):
+   - **resident-service down** → `GET /visitors/passes` and `GET /security/logs` still answer; new pass → `503`, nothing saved.
+   - **security-alert-service down** → passes, check-in, check-out still work; events **wait in the RabbitMQ queue**; when it comes back the logs appear (shows async + resilience together).
+   - **visitor-pass-service down** → room audit still returns the resident.
+3. On Minikube the same demo is `kubectl scale deployment <name> --replicas=0` and `--replicas=1`.
+
+#### S7. Dashboard login (gateway `static/index.html` — agreed exception, Shreeya built this page)
+1. After H5: add a small login box (username + password) at the top of the dashboard.
+2. Every `fetch` sends `Authorization: Basic <base64(user:pass)>`; keep it in `sessionStorage` only.
+3. On `401` show "Login required" and the login box again.
+4. Tell Vaidehi before pushing, since the file is in her folder.
+
+#### S8. Docker + Kubernetes for your services
+1. `Dockerfile` in `eureka-server/`, `resident-service/`, `security-alert-service/`:
+   ```dockerfile
+   FROM eclipse-temurin:17-jre
+   COPY target/*.jar app.jar
+   ENTRYPOINT ["java", "-Xmx256m", "-jar", "/app.jar"]
+   ```
+2. Folder `k8s/` (new) — one file each, each with a **Deployment + Service**:
+   - `k8s/rabbitmq.yaml` — image `rabbitmq:3-management`, Service name `rabbitmq`, port 5672.
+   - `k8s/eureka-server.yaml` — Service name **`eureka-server`**, port 3000, type `NodePort` (to open the dashboard).
+   - `k8s/resident-service.yaml` — port 8081, env `EUREKA_URI=http://eureka-server:3000/eureka/`.
+   - `k8s/security-alert-service.yaml` — port 8083, env `EUREKA_URI` + `RABBITMQ_HOST=rabbitmq`.
+   - Use `image: <name>:1.0` and `imagePullPolicy: Never` (images are built inside Minikube).
+3. Commit + push → **H6 (Shreeya half)**.
+
+#### S9. Documentation
+Update `README.md` (Minikube instead of OpenShift, RabbitMQ in the diagram, login), `API_CONTRACT.md` (event + auth), and the demo script.
+
+### Vaidehi
+
+#### V5. Publish the async event (visitor-pass-service) — after H4
+1. Add `spring-boot-starter-amqp`; `application.yml`: `spring.rabbitmq.host: ${RABBITMQ_HOST:localhost}`.
+2. `dto/PassEvent.java` (same 5 fields) and a JSON message converter bean.
+3. In `VisitorPassService`, replace the three `sendLogQuietly(...)` Feign calls (`PASS_CREATED`, `CHECK_IN`, `CHECK_OUT`) with `rabbitTemplate.convertAndSend("pass.events", event)`, still inside try/catch.
+4. Keep the **resident check (Feign, synchronous)** and **alerts (Feign)** as they are; that's the "one synchronous call".
+5. Test: create pass, check in, check out → `GET /security/logs` shows all three; stop security-alert, check in → message waits in the queue (RabbitMQ UI), start it again → log appears.
+6. Remove `createLog` from `SecurityAlertClient` if no longer used. Commit + push.
+
+#### V6. Authentication at the gateway — can start now
+1. Add `spring-boot-starter-security` to `gateway-service/pom.xml` (gateway is WebFlux, so use the reactive config).
+2. `config/SecurityConfig.java`:
+   - `SecurityWebFilterChain`: permit `/`, `/index.html`, static files; **every `/residents/**`, `/visitors/**`, `/security/**` needs login**; `httpBasic()`; disable CSRF (REST API).
+   - `MapReactiveUserDetailsService` with one user, e.g. `guard`, password read from `${GATEWAY_PASSWORD:guard123}` (encoded with `{noop}` or BCrypt).
+3. Test: `curl localhost:8080/residents` → **401**; `curl -u guard:guard123 localhost:8080/residents` → 200.
+4. Commit + push → tell Shreeya **H5 done**.
+
+#### V7. Postman update
+1. Collection → **Authorization** tab → Basic Auth, `guard` / `guard123`; every request "Inherit auth from parent".
+2. Add request **00 – No login (expect 401)** with Auth = "No Auth".
+3. Add requests for the async demo if useful (e.g. logs after check-in).
+
+#### V8. Docker + Kubernetes for your services
+1. Same `Dockerfile` in `gateway-service/` and `visitor-pass-service/`.
+2. `k8s/visitor-pass-service.yaml` — port 8082, env `EUREKA_URI` + `RABBITMQ_HOST=rabbitmq`.
+3. `k8s/gateway-service.yaml` — port 8080, env `EUREKA_URI` + `GATEWAY_PASSWORD`, Service type **`NodePort`** (the only public entry; the 3 domain services stay `ClusterIP`).
+4. Commit + push → **H6 (Vaidehi half)**.
+
+### Both — Minikube deployment (one laptop)
+1. Pull `main`. Build all jars: `for s in eureka-server resident-service security-alert-service visitor-pass-service gateway-service; do (cd $s && ./mvnw -q clean package -DskipTests); done`
+2. `minikube start --memory 6144 --cpus 4`
+3. `eval $(minikube docker-env)` then build images into Minikube: `docker build -t resident-service:1.0 resident-service` (repeat for all 5).
+4. `kubectl apply -f k8s/rabbitmq.yaml -f k8s/eureka-server.yaml`, wait until Running (`kubectl get pods -w`), then `kubectl apply -f k8s/`.
+5. `minikube service gateway-service --url` → use this URL as `baseUrl` in Postman; `minikube service eureka-server --url` → 4 services UP.
+6. Re-run all Postman scenarios + the resilience demo with `kubectl scale`.
+7. Screenshots for the record: `kubectl get pods,svc`, Eureka dashboard, 401 without login, 200 with login, RabbitMQ queue, resilience demo.
+
+### Demo checklist (maps to marks)
+| Marks | Show |
+|---|---|
+| Deployment 5 | `kubectl get pods,svc` all Running; gateway opened via `minikube service` |
+| Database 4 | Three separate H2 databases (`kubectl port-forward` to each `/h2-console`) |
+| Communication 4 | **Sync:** pass creation calls resident (Feign). **Async:** check-in publishes to `pass.events`, security-alert saves the log |
+| Resilience 4 | `kubectl scale deployment security-alert-service --replicas=0` → gate still works, events queue, logs appear after scaling back |
+| Security 3 | Request without login → 401; with login → 200 |
+
+---
+
+## Phase 2: OpenShift (replaced by Minikube — not needed for the rubric)
 
 ### Shreeya
 1. Import `eureka-server` from Git — **Context Dir** `/eureka-server`, **Target port** `3000`, name exactly `eureka-server`. Deploy it first.
