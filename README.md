@@ -213,24 +213,43 @@ curl localhost:8080/security/alerts
 
 ---
 
-## Deployment (OpenShift Developer Sandbox)
+## Deployment (Minikube)
 
-No code changes are needed — every client reads the registry URL from an environment variable:
+Every service reads its addresses from environment variables, so the same jars run locally and on Kubernetes:
+`EUREKA_URI` (default `http://localhost:3000/eureka/`) and `RABBITMQ_HOST` (default `localhost`).
+Kubernetes files are in [`k8s/`](k8s); each service folder has a `Dockerfile`.
 
-```yaml
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_URI:http://localhost:3000/eureka/}
-  instance:
-    prefer-ip-address: true
+| k8s file | Service type | Notes |
+|---|---|---|
+| `rabbitmq.yaml` | ClusterIP | Broker for `pass.events` |
+| `eureka-server.yaml` | **NodePort 30300** | Service name must be `eureka-server` |
+| `resident-service.yaml` | ClusterIP | Internal only |
+| `security-alert-service.yaml` | ClusterIP | Internal only, `RABBITMQ_HOST=rabbitmq` |
+| `visitor-pass-service.yaml` | ClusterIP | Internal only |
+| `gateway-service.yaml` | **NodePort** | The single public entry point |
+
+```bash
+# 0. Docker Desktop → Settings → Resources → Memory: at least 6 GB
+# 1. build the jars
+for s in eureka-server resident-service security-alert-service visitor-pass-service gateway-service; do (cd $s && ./mvnw -q clean package -DskipTests); done
+# 2. start the cluster and point docker at Minikube's Docker
+minikube start --driver=docker --memory 5120 --cpus 4
+eval $(minikube docker-env)
+# 3. build the images inside Minikube (no registry needed; k8s files use imagePullPolicy: Never)
+for s in eureka-server resident-service security-alert-service visitor-pass-service gateway-service; do docker build -t $s:1.0 $s; done
+# 4. deploy: broker and registry first, then the rest
+kubectl apply -f k8s/rabbitmq.yaml -f k8s/eureka-server.yaml
+kubectl wait --for=condition=ready pod -l app=eureka-server --timeout=180s
+kubectl apply -f k8s/
+kubectl get pods,svc
+# 5. open it
+minikube service eureka-server --url      # Eureka dashboard
+minikube service gateway-service --url    # use as baseUrl in Postman / open the dashboard
 ```
 
-1. **+Add → Import from Git** for each service with **Context Dir** `/<service-folder>` and the service's port as target port. Deploy `eureka-server` first (name it exactly `eureka-server`).
-2. On the other 4 services set `EUREKA_URI = http://eureka-server:3000/eureka/`.
-3. Create a **Route** only for `gateway-service` (public API) and optionally `eureka-server` (dashboard). The 3 domain services stay internal.
-
-Step-by-step split: [WORK_PLAN.md → Phase 2](WORK_PLAN.md#phase-2-openshift).
+Useful while demoing: `kubectl logs deploy/security-alert-service`, `kubectl port-forward svc/rabbitmq 15672:15672`
+(RabbitMQ UI), `kubectl port-forward svc/resident-service 8081:8081` then <http://localhost:8081/h2-console>,
+and `kubectl scale deployment <name> --replicas=0` / `=1` for the resilience demo.
 
 ---
 
@@ -242,6 +261,7 @@ smart-campus-system/
 ├── API_CONTRACT.md          # endpoints & DTOs agreed by both members
 ├── WORK_PLAN.md             # task split, handoffs, merge-conflict rules
 ├── docs/                    # screenshots for the lab record
+├── k8s/                     # Kubernetes files for Minikube
 ├── eureka-server/
 ├── gateway-service/
 ├── resident-service/        # entity / repository / controller / config(DataSeeder)

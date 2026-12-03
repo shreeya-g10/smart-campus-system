@@ -1,0 +1,42 @@
+# Eureka service registry. The Service MUST be named "eureka-server":
+# every other service finds it at http://eureka-server:3000/eureka/
+# Dashboard:  minikube service eureka-server --url
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eureka-server
+  labels: { app: eureka-server }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: eureka-server }
+  template:
+    metadata:
+      labels: { app: eureka-server }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: eureka-server
+          image: eureka-server:1.0
+          imagePullPolicy: Never        # image is built inside Minikube's Docker
+          ports:
+            - containerPort: 3000
+          readinessProbe:
+            tcpSocket: { port: 3000 }
+            initialDelaySeconds: 20
+            periodSeconds: 5
+          resources:
+            requests: { memory: "256Mi", cpu: "100m" }
+            limits: { memory: "512Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: eureka-server
+spec:
+  type: NodePort                        # opened from the laptop for the dashboard
+  selector: { app: eureka-server }
+  ports:
+    - port: 3000
+      targetPort: 3000
+      nodePort: 30300

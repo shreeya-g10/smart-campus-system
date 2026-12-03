@@ -1,0 +1,44 @@
+# security-alert-service (port 8083). Internal only (ClusterIP): reached through the gateway, never directly.
+# For testing:  kubectl port-forward svc/security-alert-service 8083:8083
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: security-alert-service
+  labels: { app: security-alert-service }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: security-alert-service }
+  template:
+    metadata:
+      labels: { app: security-alert-service }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: security-alert-service
+          image: security-alert-service:1.0
+          imagePullPolicy: Never        # image is built inside Minikube's Docker
+          ports:
+            - containerPort: 8083
+          env:
+            - name: EUREKA_URI
+              value: http://eureka-server:3000/eureka/
+            - name: RABBITMQ_HOST
+              value: rabbitmq
+          readinessProbe:
+            tcpSocket: { port: 8083 }
+            initialDelaySeconds: 20
+            periodSeconds: 5
+          resources:
+            requests: { memory: "256Mi", cpu: "100m" }
+            limits: { memory: "512Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: security-alert-service
+spec:
+  selector: { app: security-alert-service }
+  ports:
+    - port: 8083
+      targetPort: 8083

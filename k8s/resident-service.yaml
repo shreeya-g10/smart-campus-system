@@ -1,0 +1,42 @@
+# resident-service (port 8081). Internal only (ClusterIP): reached through the gateway, never directly.
+# For testing:  kubectl port-forward svc/resident-service 8081:8081
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: resident-service
+  labels: { app: resident-service }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: resident-service }
+  template:
+    metadata:
+      labels: { app: resident-service }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: resident-service
+          image: resident-service:1.0
+          imagePullPolicy: Never        # image is built inside Minikube's Docker
+          ports:
+            - containerPort: 8081
+          env:
+            - name: EUREKA_URI
+              value: http://eureka-server:3000/eureka/
+          readinessProbe:
+            tcpSocket: { port: 8081 }
+            initialDelaySeconds: 20
+            periodSeconds: 5
+          resources:
+            requests: { memory: "256Mi", cpu: "100m" }
+            limits: { memory: "512Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: resident-service
+spec:
+  selector: { app: resident-service }
+  ports:
+    - port: 8081
+      targetPort: 8081

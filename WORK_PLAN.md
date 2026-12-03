@@ -208,7 +208,7 @@ The OpenShift steps (Phase 2) are no longer needed; Minikube replaces them.
    - `k8s/resident-service.yaml` — port 8081, env `EUREKA_URI=http://eureka-server:3000/eureka/`.
    - `k8s/security-alert-service.yaml` — port 8083, env `EUREKA_URI` + `RABBITMQ_HOST=rabbitmq`.
    - Use `image: <name>:1.0` and `imagePullPolicy: Never` (images are built inside Minikube).
-3. Commit + push → **H6 (Shreeya half)**.
+3. Commit + push → **H6 (Shreeya half)**. ✅ Done — copy `k8s/resident-service.yaml` as the template for V8.
 
 #### S9. Documentation
 Update `README.md` (Minikube instead of OpenShift, RabbitMQ in the diagram, login), `API_CONTRACT.md` (event + auth), and the demo script.
@@ -252,7 +252,7 @@ Today, when a service is stopped, the gateway answers **500** with no explanatio
 
 ### Both — Minikube deployment (one laptop)
 1. Pull `main`. Build all jars: `for s in eureka-server resident-service security-alert-service visitor-pass-service gateway-service; do (cd $s && ./mvnw -q clean package -DskipTests); done`
-2. `minikube start --memory 6144 --cpus 4`
+2. Docker Desktop → Settings → Resources → **Memory ≥ 6 GB** (default 4 GB is too small for 6 JVMs + RabbitMQ), then `minikube start --driver=docker --memory 5120 --cpus 4`
 3. `eval $(minikube docker-env)` then build images into Minikube: `docker build -t resident-service:1.0 resident-service` (repeat for all 5).
 4. `kubectl apply -f k8s/rabbitmq.yaml -f k8s/eureka-server.yaml`, wait until Running (`kubectl get pods -w`), then `kubectl apply -f k8s/`.
 5. `minikube service gateway-service --url` → use this URL as `baseUrl` in Postman; `minikube service eureka-server --url` → 4 services UP.
