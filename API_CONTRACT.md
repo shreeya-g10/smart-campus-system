@@ -120,6 +120,7 @@ SecurityAlert {
 RoomAudit {
   Resident          resident;
   List<VisitorPass> activeVisitors;
+  String warning;          // null normally; set when visitor-pass-service could not be reached
 }
 ```
 

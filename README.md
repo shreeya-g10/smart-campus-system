@@ -93,10 +93,34 @@ sequenceDiagram
     C->>S: GET /security/audit/room/A-101
     S->>R: GET /residents/room/A-101
     S->>V: GET /visitors/passes/active/host/{residentId}
-    S-->>C: {resident, activeVisitors}
+    S-->>C: {resident, activeVisitors, warning}
 ```
 If the room has no resident → `404`. If resident-service is down → `503`.
-If visitor-pass is down, the resident is still returned with an empty `activeVisitors` list.
+If visitor-pass is down, the resident is still returned with an empty `activeVisitors` list and a `warning`
+("Visitor Pass Service is unavailable…"), so the guard knows the visitor list is unknown, not empty.
+
+### 4. Async gate events — queue `pass.events` (RabbitMQ)
+visitor-pass publishes `PASS_CREATED` / `CHECK_IN` / `CHECK_OUT` events; security-alert consumes them and saves a log.
+The publisher does not wait, and events wait in the queue while security-alert is down. Format: [API_CONTRACT.md](API_CONTRACT.md#asynchronous-events-rabbitmq).
+
+---
+
+## Resilience demo (one service down, the rest keep answering)
+
+Start everything, create a pass for Vikram (host 1) and check him in. Then stop **one** service at a time
+(IntelliJ: red stop button; Minikube: `kubectl scale deployment <name> --replicas=0`, and `--replicas=1` to bring it back).
+
+| Stop this | Still works (through `localhost:8080`) | Fails safely |
+|---|---|---|
+| **visitor-pass-service** | `GET /residents`, `GET /security/logs`, `GET /security/alerts`; room audit `A-101` still returns Aarav + a `warning` | Pass requests / check-in (the service itself is gone) |
+| **resident-service** | `GET /visitors/passes`, check-in / check-out, logs, alerts | New pass → **503** "host cannot be verified", nothing saved, **no false alert**; room audit → 503 |
+| **security-alert-service** | New passes, check-in, check-out, residents — the gate keeps running | Logs/alerts can't be read; gate events **wait in the RabbitMQ queue** (see `pass.events` at <http://localhost:15672>) and appear in `GET /security/logs` once it is back |
+
+What to say: *"Each service has its own database and the calls between them are wrapped, so one failure stays
+in its own box. A guard at the gate is never blocked because the logging or visitor service is down."*
+
+> H2 is in-memory, so a service that is restarted starts with an empty database (residents are re-seeded).
+> Bring services back only at the end of the demo.
 
 ---
 
