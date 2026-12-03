@@ -18,6 +18,11 @@ spring:
   h2:
     console:
       enabled: true
+  rabbitmq:                       # async gate events (queue "pass.events")
+    host: ${RABBITMQ_HOST:localhost}
+    port: 5672
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
 
 eureka:
   client:

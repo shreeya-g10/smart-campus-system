@@ -144,3 +144,35 @@ visitor-pass-service  ──► RESIDENT-SERVICE        GET  /residents/{id}
 security-alert-service ─► RESIDENT-SERVICE        GET  /residents/room/{roomNumber}
                       ──► VISITOR-PASS-SERVICE    GET  /visitors/passes/active/host/{hostId}
 ```
+
+---
+
+## Asynchronous events (RabbitMQ)
+
+Synchronous calls (above) wait for an answer. Gate events are **asynchronous**: the sender drops a
+message on a queue and carries on; the receiver saves it when it can.
+
+| | |
+|---|---|
+| Broker | RabbitMQ, host `${RABBITMQ_HOST:localhost}`, port `5672`, user/password `guest`/`guest` (local) |
+| Queue | `pass.events` (durable, sent through the default exchange with routing key `pass.events`) |
+| Format | JSON, `content_type: application/json` |
+| Publisher | visitor-pass-service (Vaidehi) — after `PASS_CREATED`, `CHECK_IN`, `CHECK_OUT` |
+| Consumer | security-alert-service (Shreeya) — saves each event as a `SecurityLog` |
+
+```java
+// copy into your own service as dto/PassEvent.java
+record PassEvent(Long passId, String visitorName, Long hostId,
+                 String eventType,   // PASS_CREATED | CHECK_IN | CHECK_OUT
+                 String message) {}
+```
+
+Example message:
+```json
+{"passId":1,"visitorName":"Vikram Malhotra","hostId":1,"eventType":"CHECK_IN","message":"Visitor Vikram Malhotra checked in"}
+```
+
+- Both sides use Spring AMQP's `JacksonJsonMessageConverter` bean, so objects are sent and received as JSON.
+- If security-alert-service is down, events **wait in the queue** and are saved when it starts again.
+- Events without `eventType` are ignored (logged as a warning).
+- Security **alerts** stay synchronous (`POST /security/alerts` via Feign); `POST /security/logs` remains available for manual use.
