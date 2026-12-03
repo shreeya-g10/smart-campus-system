@@ -2,17 +2,58 @@
 	"info": {
 		"_postman_id": "a9d7b420-53bc-42b7-a36c-9c98be8e1234",
 		"name": "Smart Campus System",
-		"description": "Comprehensive integration test suite for Smart Campus Microservices via API Gateway (port 8080).\nCovers all integration scenarios (9 + duplicate-pass check) defined in WORK_PLAN.md.",
+		"description": "Comprehensive integration test suite for Smart Campus Microservices via API Gateway (port 8080).\nCovers all integration scenarios (9 + duplicate-pass check + gateway auth) defined in WORK_PLAN.md.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"auth": {
+		"type": "basic",
+		"basic": [
+			{
+				"key": "password",
+				"value": "{{gatewayPassword}}",
+				"type": "string"
+			},
+			{
+				"key": "username",
+				"value": "guard",
+				"type": "string"
+			}
+		]
 	},
 	"variable": [
 		{
 			"key": "baseUrl",
 			"value": "http://localhost:8080",
 			"type": "string"
+		},
+		{
+			"key": "gatewayPassword",
+			"value": "guard123",
+			"type": "string"
 		}
 	],
 	"item": [
+		{
+			"name": "00 - No login (expect 401)",
+			"request": {
+				"auth": {
+					"type": "noauth"
+				},
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/residents",
+					"host": [
+						"{{baseUrl}}"
+					],
+					"path": [
+						"residents"
+					]
+				},
+				"description": "Calls a protected route through the API Gateway without credentials. Must fail with HTTP 401 Unauthorized."
+			},
+			"response": []
+		},
 		{
 			"name": "01 - Scenario 1: Get All Residents (3 seeded students)",
 			"request": {

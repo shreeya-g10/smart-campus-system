@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: visitor-pass-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: visitor-pass-service
+  template:
+    metadata:
+      labels:
+        app: visitor-pass-service
+    spec:
+      containers:
+        - name: visitor-pass-service
+          image: visitor-pass-service:1.0
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8082
+          env:
+            - name: EUREKA_URI
+              value: "http://eureka-server:3000/eureka/"
+            - name: RABBITMQ_HOST
+              value: "rabbitmq"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: visitor-pass-service
+spec:
+  type: ClusterIP
+  selector:
+    app: visitor-pass-service
+  ports:
+    - port: 8082
+      targetPort: 8082

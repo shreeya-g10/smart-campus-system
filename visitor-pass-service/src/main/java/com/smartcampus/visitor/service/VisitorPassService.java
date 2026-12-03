@@ -2,15 +2,17 @@ package com.smartcampus.visitor.service;
 
 import com.smartcampus.visitor.client.ResidentClient;
 import com.smartcampus.visitor.client.SecurityAlertClient;
+import com.smartcampus.visitor.config.RabbitConfig;
 import com.smartcampus.visitor.dto.CreatePassRequest;
+import com.smartcampus.visitor.dto.PassEvent;
 import com.smartcampus.visitor.dto.ResidentDto;
 import com.smartcampus.visitor.dto.SecurityAlertRequest;
-import com.smartcampus.visitor.dto.SecurityLogRequest;
 import com.smartcampus.visitor.entity.VisitorPass;
 import com.smartcampus.visitor.repository.VisitorPassRepository;
 import feign.FeignException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,13 +28,16 @@ public class VisitorPassService {
     private final VisitorPassRepository repository;
     private final ResidentClient residentClient;
     private final SecurityAlertClient securityAlertClient;
+    private final RabbitTemplate rabbitTemplate;
 
     public VisitorPassService(VisitorPassRepository repository,
                               ResidentClient residentClient,
-                              SecurityAlertClient securityAlertClient) {
+                              SecurityAlertClient securityAlertClient,
+                              RabbitTemplate rabbitTemplate) {
         this.repository = repository;
         this.residentClient = residentClient;
         this.securityAlertClient = securityAlertClient;
+        this.rabbitTemplate = rabbitTemplate;
     }
 
     public VisitorPass createPass(CreatePassRequest request) {
@@ -79,7 +84,7 @@ public class VisitorPassService {
         VisitorPass savedPass = repository.save(pass);
 
         if (isHostAuthorized) {
-            sendLogQuietly(new SecurityLogRequest(
+            publishEventQuietly(new PassEvent(
                     savedPass.getId(),
                     savedPass.getVisitorName(),
                     savedPass.getHostId(),
@@ -115,7 +120,7 @@ public class VisitorPassService {
         pass.setCheckInTime(LocalDateTime.now());
         VisitorPass updated = repository.save(pass);
 
-        sendLogQuietly(new SecurityLogRequest(
+        publishEventQuietly(new PassEvent(
                 updated.getId(),
                 updated.getVisitorName(),
                 updated.getHostId(),
@@ -140,7 +145,7 @@ public class VisitorPassService {
         pass.setCheckOutTime(LocalDateTime.now());
         VisitorPass updated = repository.save(pass);
 
-        sendLogQuietly(new SecurityLogRequest(
+        publishEventQuietly(new PassEvent(
                 updated.getId(),
                 updated.getVisitorName(),
                 updated.getHostId(),
@@ -173,11 +178,11 @@ public class VisitorPassService {
         return found.isEmpty() ? null : found.get(0);
     }
 
-    private void sendLogQuietly(SecurityLogRequest logRequest) {
+    private void publishEventQuietly(PassEvent event) {
         try {
-            securityAlertClient.createLog(logRequest);
+            rabbitTemplate.convertAndSend(RabbitConfig.PASS_EVENTS_QUEUE, event);
         } catch (Exception e) {
-            log.warn("Failed to send security log: {}", e.getMessage());
+            log.warn("Failed to publish {} event to RabbitMQ: {}", event.eventType(), e.getMessage());
         }
     }
 
