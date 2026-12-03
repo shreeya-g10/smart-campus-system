@@ -48,14 +48,17 @@ public class AuditController {
         }
 
         List<VisitorPassDto> activeVisitors;
+        String warning = null;
         try {
             activeVisitors = visitorPassClient.getActiveByHost(resident.id());
         } catch (RuntimeException e) {
-            // Visitor service down or endpoint not deployed yet: still return the resident.
+            // Resilience: visitor-pass-service is down, but the guard still gets the resident.
+            // The warning makes clear that the empty list means "unknown", not "no visitors".
             log.warn("VISITOR-PASS-SERVICE unavailable for host {}: {}", resident.id(), e.getMessage());
             activeVisitors = List.of();
+            warning = "Visitor Pass Service is unavailable, so active visitors could not be checked.";
         }
 
-        return new RoomAudit(resident, activeVisitors);
+        return new RoomAudit(resident, activeVisitors, warning);
     }
 }

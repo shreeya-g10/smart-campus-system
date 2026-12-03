@@ -231,6 +231,14 @@ Update `README.md` (Minikube instead of OpenShift, RabbitMQ in the diagram, logi
 3. Test: `curl localhost:8080/residents` → **401**; `curl -u guard:guard123 localhost:8080/residents` → 200.
 4. Commit + push → tell Shreeya **H5 done**.
 
+#### V6b. (Optional, extra resilience marks) Gateway fallback
+Today, when a service is stopped, the gateway answers **500** with no explanation.
+1. Add `spring-cloud-starter-circuitbreaker-reactor-resilience4j` to `gateway-service/pom.xml`.
+2. On each route add a filter `CircuitBreaker` with `name: <service>-cb` and `fallbackUri: forward:/fallback/<service>`.
+3. `controller/FallbackController.java` — `@RequestMapping("/fallback/{service}")` returns **503** with
+   `{"message": "<service> is temporarily unavailable, other services are still running"}`.
+4. Test: stop visitor-pass → `GET /visitors/passes` gives 503 + message; `GET /residents` still 200.
+
 #### V7. Postman update
 1. Collection → **Authorization** tab → Basic Auth, `guard` / `guard123`; every request "Inherit auth from parent".
 2. Add request **00 – No login (expect 401)** with Auth = "No Auth".
