@@ -12,7 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -59,9 +59,17 @@ class SecurityConfigTest {
     }
 
     @Test
-    void protectedRoutePassesAuthWithValidGuardCredentials() throws Exception {
-        int status = get("/residents", "guard:guard123").statusCode();
-        assertNotEquals(401, status);
-        assertNotEquals(403, status);
+    void protectedRoutesReturnFriendly503FallbackWhenDownstreamServicesAreUnavailable() throws Exception {
+        HttpResponse<String> res = get("/residents", "guard:guard123");
+        assertEquals(503, res.statusCode());
+        assertTrue(res.body().contains("resident-service is temporarily unavailable, other services are still running"));
+
+        HttpResponse<String> vis = get("/visitors/passes", "guard:guard123");
+        assertEquals(503, vis.statusCode());
+        assertTrue(vis.body().contains("visitor-pass-service is temporarily unavailable, other services are still running"));
+
+        HttpResponse<String> sec = get("/security/logs", "guard:guard123");
+        assertEquals(503, sec.statusCode());
+        assertTrue(sec.body().contains("security-alert-service is temporarily unavailable, other services are still running"));
     }
 }
