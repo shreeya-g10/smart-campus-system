@@ -18,6 +18,16 @@ All external calls go through the gateway: `http://localhost:8080/...`
 
 Rule: only edit folders you own. Pull before you start, push when a piece works.
 
+## Authentication (checked at the gateway)
+
+- Every `/residents/**`, `/visitors/**`, `/security/**` call through the gateway needs **HTTP Basic** login.
+- User **`guard`**, password from env `GATEWAY_PASSWORD` (default `guard123` for local demo).
+- No login / wrong password → **`401`**. The dashboard page itself (`/`, `/index.html`) is public and shows a sign-in card.
+- Services behind the gateway do not check the login; on Kubernetes they are `ClusterIP` (not reachable from outside),
+  so the gateway is the only way in.
+- When a routed service is stopped, the gateway's circuit breaker answers **`503`**
+  `{"message": "<service> is temporarily unavailable, other services are still running"}`.
+
 ## Conventions
 
 - Base package: `com.smartcampus.<service>` (`resident`, `visitor`, `security`, `gateway`, `eureka`)

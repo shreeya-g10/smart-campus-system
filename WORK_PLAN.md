@@ -148,11 +148,11 @@ Routes are already configured.
 
 | Criterion | Marks | Needed | Status now |
 |---|---|---|---|
-| Deployment | 5 | Services running on **Minikube** | ❌ Not done (no Dockerfiles, no Kubernetes files) |
+| Deployment | 5 | Services running on **Minikube** | ✅ Done: all 6 pods run on Minikube (S8 + V8) |
 | Database | 4 | Each service has its own database | ✅ Done (`residentdb`, `visitordb`, `securitydb`) |
-| Cross-service communication | 4 | One **synchronous** call + one **asynchronous** event | ⚠️ Half: Feign calls are synchronous; no async event yet |
-| Resilience | 4 | One service down while others still answer | ⚠️ Mostly: Resident-down → 503 works; needs a clear demo on Minikube |
-| Security | 3 | **Authentication checked at the gateway** | ❌ Not done (anyone can call the APIs) |
+| Cross-service communication | 4 | One **synchronous** call + one **asynchronous** event | ✅ Done: Feign (sync) + RabbitMQ `pass.events` (S5 + V5) |
+| Resilience | 4 | One service down while others still answer | ✅ Done: tested with `kubectl scale` (S6 + V6b) |
+| Security | 3 | **Authentication checked at the gateway** | ✅ Done: HTTP Basic at the gateway + dashboard sign-in (V6 + S7) |
 
 Plan: add **RabbitMQ** for the async event, **HTTP Basic login** at the gateway, then package everything for **Minikube**.
 The OpenShift steps (Phase 2) are no longer needed; Minikube replaces them.
@@ -238,6 +238,22 @@ Today, when a service is stopped, the gateway answers **500** with no explanatio
 3. `controller/FallbackController.java` — `@RequestMapping("/fallback/{service}")` returns **503** with
    `{"message": "<service> is temporarily unavailable, other services are still running"}`.
 4. Test: stop visitor-pass → `GET /visitors/passes` gives 503 + message; `GET /residents` still 200.
+
+#### V9. Fix: gateway circuit-breaker timeout (found in the Minikube test) — **before the demo**
+The circuit breaker uses Resilience4j's default **1 s** time limit. On Minikube, with resident-service scaled to 0,
+`POST /visitors/passes` takes ~1.1 s (visitor-pass correctly answers 503 "Resident Service is unavailable…"),
+so the gateway cuts it off and shows the **wrong** fallback: "visitor-pass-service is temporarily unavailable".
+A slow first request right after deployment can hit the same thing.
+1. In `gateway-service/src/main/resources/application.yml` add:
+   ```yaml
+   resilience4j:
+     timelimiter:
+       configs:
+         default:
+           timeout-duration: 5s
+   ```
+2. Rebuild the gateway image in Minikube and restart it; scale resident to 0 → the pass request should now show
+   "Resident Service is unavailable, so the host cannot be verified."
 
 #### V7. Postman update
 1. Collection → **Authorization** tab → Basic Auth, `guard` / `guard123`; every request "Inherit auth from parent".

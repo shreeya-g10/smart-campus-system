@@ -4,7 +4,8 @@ A microservices-based security and administration system for a college hostel / 
 Residents are registered with their rooms, visitors get digital passes that are validated against
 the host resident, and every gate event is logged by a security service that can also audit any room.
 
-Built with **Spring Boot 4.1.2**, **Spring Cloud 2025.1** (Eureka, Gateway, OpenFeign), **Java 17** and **H2**.
+Built with **Spring Boot 4.1.2**, **Spring Cloud 2025.1** (Eureka, Gateway, OpenFeign, Resilience4j), **Spring Security**,
+**RabbitMQ**, **Java 17** and **H2**, deployed on **Minikube**.
 
 | | |
 |---|---|
@@ -19,7 +20,7 @@ Built with **Spring Boot 4.1.2**, **Spring Cloud 2025.1** (Eureka, Gateway, Open
 
 ```mermaid
 flowchart LR
-    client([Postman / Browser]) -->|":8080"| gw[GATEWAY-SERVICE<br/>:8080]
+    client([Postman / Browser]) -->|":8080 + login"| gw[GATEWAY-SERVICE<br/>:8080<br/>HTTP Basic login<br/>circuit breaker]
 
     subgraph registry [Service discovery]
         eureka[(EUREKA-SERVER<br/>:3000)]
@@ -30,7 +31,9 @@ flowchart LR
     gw -->|"/security/**"| sec[SECURITY-ALERT-SERVICE<br/>:8083<br/>H2 securitydb]
 
     vis -. "Feign: validate host" .-> res
-    vis -. "Feign: logs / alerts" .-> sec
+    vis -. "Feign: alerts" .-> sec
+    vis == "publish PASS_CREATED / CHECK_IN / CHECK_OUT" ==> mq[[RabbitMQ<br/>queue pass.events]]
+    mq == "consume, save log" ==> sec
     sec -. "Feign: resident by room" .-> res
     sec -. "Feign: active visitors" .-> vis
 
@@ -39,7 +42,19 @@ flowchart LR
 
 - **All external traffic goes through the gateway** (`lb://SERVICE-NAME` routes, resolved via Eureka).
 - **Each domain service owns its own H2 database**; services never share tables.
-- **Services call each other by Eureka name with OpenFeign**, never by hard-coded URL.
+- **Services call each other by Eureka name with OpenFeign**, never by hard-coded URL (synchronous).
+- **Gate events are asynchronous**: visitor-pass publishes them to RabbitMQ and security-alert saves them when it can.
+- **The gateway checks the login** (Spring Security, HTTP Basic, user `guard`) before any request reaches a service,
+  and a **circuit breaker** turns a stopped service into a clear `503` instead of an error.
+
+### Rubric at a glance
+| Criterion | Where it is |
+|---|---|
+| Deployment (Minikube) | [`k8s/`](k8s) + a `Dockerfile` per service — see [Deployment](#deployment-minikube) |
+| Own database per service | `residentdb`, `visitordb`, `securitydb` (three separate H2 databases) |
+| Sync call + async event | Sync: visitor-pass → resident (Feign). Async: visitor-pass → RabbitMQ `pass.events` → security-alert |
+| Resilience | [Resilience demo](#resilience-demo-one-service-down-the-rest-keep-answering) with `kubectl scale … --replicas=0` |
+| Security | Gateway login: no login → `401`, `guard` → `200` |
 
 ---
 
@@ -199,17 +214,20 @@ User `sa`, empty password.
 Full field definitions: [API_CONTRACT.md](API_CONTRACT.md).
 
 ### Demo script
+Every call needs the gateway login (`-u guard:guard123`); without it the gateway answers `401`.
 ```bash
-curl localhost:8080/residents
-curl -X POST localhost:8080/visitors/passes -H 'Content-Type: application/json' \
+curl -i localhost:8080/residents            # 401 Unauthorized
+alias c='curl -u guard:guard123'
+c localhost:8080/residents
+c -X POST localhost:8080/visitors/passes -H 'Content-Type: application/json' \
      -d '{"visitorName":"Vikram Malhotra","visitorPhone":"9876543210","purpose":"Group Project Discussion","hostId":1}'
-curl -X POST localhost:8080/visitors/passes -H 'Content-Type: application/json' \
+c -X POST localhost:8080/visitors/passes -H 'Content-Type: application/json' \
      -d '{"visitorName":"Neha Sen","visitorPhone":"9876543211","purpose":"Deliver Books","hostId":3}'
-curl -X PUT localhost:8080/visitors/passes/1/checkin
-curl localhost:8080/security/audit/room/A-101
-curl -X PUT localhost:8080/visitors/passes/1/checkout
-curl localhost:8080/security/logs
-curl localhost:8080/security/alerts
+c -X PUT localhost:8080/visitors/passes/1/checkin
+c localhost:8080/security/audit/room/A-101
+c -X PUT localhost:8080/visitors/passes/1/checkout
+c localhost:8080/security/logs          # arrives via RabbitMQ, a moment after each action
+c localhost:8080/security/alerts
 ```
 
 ---
