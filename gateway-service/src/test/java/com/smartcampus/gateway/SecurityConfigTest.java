@@ -1,0 +1,67 @@
+package com.smartcampus.gateway;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+                "eureka.client.enabled=false",
+                "eureka.client.register-with-eureka=false",
+                "eureka.client.fetch-registry=false"
+        }
+)
+class SecurityConfigTest {
+
+    @LocalServerPort
+    private int port;
+
+    private final HttpClient client = HttpClient.newHttpClient();
+
+    private HttpResponse<String> get(String path, String basicAuth) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + port + path))
+                .GET();
+        if (basicAuth != null) {
+            String encoded = Base64.getEncoder().encodeToString(basicAuth.getBytes(StandardCharsets.UTF_8));
+            builder.header("Authorization", "Basic " + encoded);
+        }
+        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void dashboardRootAndIndexHtmlArePermittedWithoutLogin() throws Exception {
+        assertEquals(200, get("/", null).statusCode());
+        assertEquals(200, get("/index.html", null).statusCode());
+    }
+
+    @Test
+    void protectedRoutesReturn401WithoutLogin() throws Exception {
+        assertEquals(401, get("/residents", null).statusCode());
+        assertEquals(401, get("/visitors/passes", null).statusCode());
+        assertEquals(401, get("/security/logs", null).statusCode());
+    }
+
+    @Test
+    void protectedRouteReturns401WithWrongPassword() throws Exception {
+        assertEquals(401, get("/residents", "guard:wrongpass").statusCode());
+    }
+
+    @Test
+    void protectedRoutePassesAuthWithValidGuardCredentials() throws Exception {
+        int status = get("/residents", "guard:guard123").statusCode();
+        assertNotEquals(401, status);
+        assertNotEquals(403, status);
+    }
+}
