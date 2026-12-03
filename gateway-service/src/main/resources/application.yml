@@ -13,14 +13,29 @@ spring:
               uri: lb://RESIDENT-SERVICE
               predicates:
                 - Path=/residents/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: resident-service-cb
+                    fallbackUri: forward:/fallback/resident-service
             - id: visitor-pass-service
               uri: lb://VISITOR-PASS-SERVICE
               predicates:
                 - Path=/visitors/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: visitor-pass-service-cb
+                    fallbackUri: forward:/fallback/visitor-pass-service
             - id: security-alert-service
               uri: lb://SECURITY-ALERT-SERVICE
               predicates:
                 - Path=/security/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: security-alert-service-cb
+                    fallbackUri: forward:/fallback/security-alert-service
 
 eureka:
   client:
