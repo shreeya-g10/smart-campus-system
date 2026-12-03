@@ -193,7 +193,7 @@ The OpenShift steps (Phase 2) are no longer needed; Minikube replaces them.
 1. After H5: add a small login box (username + password) at the top of the dashboard.
 2. Every `fetch` sends `Authorization: Basic <base64(user:pass)>`; keep it in `sessionStorage` only.
 3. On `401` show "Login required" and the login box again.
-4. Tell Vaidehi before pushing, since the file is in her folder.
+4. Tell Vaidehi before pushing, since the file is in her folder. ✅ Done — login card, `Authorization: Basic` on every call, sign-out, no browser popup (`X-Requested-With`).
 
 #### S8. Docker + Kubernetes for your services
 1. `Dockerfile` in `eureka-server/`, `resident-service/`, `security-alert-service/`:

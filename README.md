@@ -141,6 +141,7 @@ in its own box. A guard at the gate is never blocked because the logging or visi
 3. Open <http://localhost:3000> — all 4 clients should show **UP**.
 4. Wait ~30 s after the gateway starts before calling `localhost:8080` (it returns `503` until it has fetched the registry).
 5. Open the **Hostel Gate Security Dashboard** at <http://localhost:8080/> — a one-page UI (served by the gateway from `gateway-service/src/main/resources/static/index.html`) to request passes, check visitors in/out, audit rooms and watch the security log, all through the same gateway routes.
+   Sign in as **`guard`** (password `guard123`, or whatever `GATEWAY_PASSWORD` is set to). The gateway checks the login on every API call; without it every route returns `401`.
 
 ### Option B — terminal
 ```bash
