@@ -37,6 +37,12 @@ spring:
                     name: security-alert-service-cb
                     fallbackUri: forward:/fallback/security-alert-service
 
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 5s
+
 eureka:
   client:
     service-url:
