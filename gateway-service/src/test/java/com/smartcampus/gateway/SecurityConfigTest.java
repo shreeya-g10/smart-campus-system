@@ -1,14 +1,18 @@
 package com.smartcampus.gateway;
 
+import io.github.resilience4j.timelimiter.TimeLimiterRegistry;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.cloud.circuitbreaker.resilience4j.ReactiveResilience4JCircuitBreakerFactory;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,6 +30,12 @@ class SecurityConfigTest {
 
     @LocalServerPort
     private int port;
+
+    @Autowired
+    private TimeLimiterRegistry timeLimiterRegistry;
+
+    @Autowired
+    private ReactiveResilience4JCircuitBreakerFactory circuitBreakerFactory;
 
     private final HttpClient client = HttpClient.newHttpClient();
 
@@ -71,5 +81,14 @@ class SecurityConfigTest {
         HttpResponse<String> sec = get("/security/logs", "guard:guard123");
         assertEquals(503, sec.statusCode());
         assertTrue(sec.body().contains("security-alert-service is temporarily unavailable, other services are still running"));
+    }
+
+    @Test
+    void circuitBreakerTimeLimiterDefaultsToFiveSeconds() {
+        circuitBreakerFactory.create("visitor-pass-service-cb");
+        assertEquals(
+                Duration.ofSeconds(5),
+                timeLimiterRegistry.timeLimiter("visitor-pass-service-cb").getTimeLimiterConfig().getTimeoutDuration()
+        );
     }
 }
