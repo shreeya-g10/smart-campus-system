@@ -260,11 +260,14 @@ for s in eureka-server resident-service security-alert-service visitor-pass-serv
 kubectl apply -f k8s/rabbitmq.yaml -f k8s/eureka-server.yaml
 kubectl wait --for=condition=ready pod -l app=eureka-server --timeout=180s
 kubectl apply -f k8s/
-kubectl get pods,svc
+kubectl get pods,svc                      # wait for all 6 Running, then ~2 more minutes
 # 5. open it
 minikube service eureka-server --url      # Eureka dashboard
 minikube service gateway-service --url    # use as baseUrl in Postman / open the dashboard
 ```
+
+After a deploy or restart, wait about 2 minutes before the first request: the services refresh each
+other's addresses from Eureka every 30 s, and until then a call can still go to an old pod (503).
 
 Useful while demoing: `kubectl logs deploy/security-alert-service`, `kubectl port-forward svc/rabbitmq 15672:15672`
 (RabbitMQ UI), `kubectl port-forward svc/resident-service 8081:8081` then <http://localhost:8081/h2-console>,
